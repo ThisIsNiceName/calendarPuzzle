@@ -84,6 +84,7 @@
     cellMap.forEach(function (el) {
       el.classList.remove('filled', 'exposed');
       el.style.background = '';
+      el.style.boxShadow = '';
       el.style.animationDelay = '';
       el.removeAttribute('data-piece');
       el.removeAttribute('data-order');
@@ -96,6 +97,23 @@
     void boardEl.offsetWidth;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const covered = new Set();
+    const owner = new Map();
+    solution.pieces.forEach(function (piece) {
+      piece.cells.forEach(function (cell) {
+        owner.set(cell[0] + ',' + cell[1], piece.id);
+      });
+    });
+    function rim(id, r, c) {
+      function open(rr, cc) {
+        return owner.get(rr + ',' + cc) !== id;
+      }
+      const parts = [];
+      if (open(r - 1, c)) parts.push('inset 0 1px 1px rgba(255,255,255,0.42)');
+      if (open(r, c - 1)) parts.push('inset 1px 0 1px rgba(255,255,255,0.3)');
+      if (open(r + 1, c)) parts.push('inset 0 -1px 1px rgba(40,18,6,0.34)');
+      if (open(r, c + 1)) parts.push('inset -1px 0 1px rgba(40,18,6,0.3)');
+      return parts.join(', ');
+    }
     solution.pieces.forEach(function (piece, order) {
       piece.cells.forEach(function (cell) {
         const key = cell[0] + ',' + cell[1];
@@ -104,6 +122,7 @@
         if (!el) return;
         el.classList.add('filled');
         el.style.background = piece.color;
+        el.style.boxShadow = rim(piece.id, cell[0], cell[1]);
         el.style.animationDelay = (reduce ? 0 : order * 500) + 'ms';
         el.dataset.piece = String(piece.id);
         el.dataset.order = String(order);
