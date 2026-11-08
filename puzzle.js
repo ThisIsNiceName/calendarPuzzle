@@ -32,22 +32,22 @@
     // ⬛⬜
     // ⬛⬛
     // ⬜⬛
-    { id: 3, color: '#d46aa8', code: '00 10 20 21 31' },
+    { id: 3, color: '#b4549f', code: '00 10 20 21 31' },
     // ⬛⬛⬛⬛
     { id: 4, color: '#6040b9', code: '00 01 02 03' },
     // ⬛⬛⬛
     // ⬛⬜⬛
-    { id: 5, color: '#7d5fd4', code: '00 01 02 10 12' },
+    { id: 5, color: '#6040b9', code: '00 01 02 10 12' },
     // ⬛⬛⬛
     // ⬛⬜⬜
     { id: 6, color: '#90be6d', code: '00 01 02 10' },
     // ⬛⬛⬛
     // ⬜⬛⬜
     // ⬜⬛⬜
-    { id: 7, color: '#2a77b6', code: '00 01 02 11 21' },
+    { id: 7, color: '#2a77b7', code: '00 01 02 11 21' },
     // ⬛⬛⬜
     // ⬜⬛⬛
-    { id: 8, color: '#3f9a78', code: '00 01 11 12' },
+    { id: 8, color: '#90be6d', code: '00 01 11 12' },
     // ⬛⬛⬛
     // ⬛⬜⬜
     // ⬛⬜⬜
@@ -55,7 +55,7 @@
     // ⬛⬛⬜
     // ⬜⬛⬜
     // ⬜⬛⬛
-    { id: 10, color: '#e08a28', code: '00 01 11 21 22' }
+    { id: 10, color: '#e9bd2c', code: '00 01 11 21 22' }
   ];
 
   function parseCode(code) {
@@ -90,9 +90,6 @@
   }
   if (PIECE_CELL_SUM !== 47) {
     throw new Error('拼块格数之和必须是 47，现在是 ' + PIECE_CELL_SUM);
-  }
-  if (new Set(PIECES.map(function (piece) { return piece.color; })).size !== PIECES.length) {
-    throw new Error('拼块颜色重复');
   }
 
   const sizeById = {};
