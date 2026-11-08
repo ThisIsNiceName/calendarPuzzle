@@ -341,7 +341,7 @@
   }
 
   // Knuth dancing links. One column per cell to cover, plus one column per piece.
-  function dlx(rowList, nCols, deadline) {
+  function dlx(rowList, nCols, deadline, onSolution) {
     let nodeCount = 1 + nCols;
     for (let i = 0; i < rowList.length; i++) nodeCount += rowList[i].length;
 
@@ -401,6 +401,7 @@
     const solution = [];
     let nodes = 0;
     let timedOut = false;
+    let foundAny = false;
 
     function cover(col) {
       R[L[col]] = R[col];
@@ -433,7 +434,11 @@
         timedOut = true;
         return false;
       }
-      if (R[0] === 0) return true;
+      if (R[0] === 0) {
+        foundAny = true;
+        if (!onSolution) return true;
+        return onSolution(solution.slice()) === true;
+      }
       let best = R[0];
       let bestSize = S[best];
       for (let col = R[best]; col !== 0; col = R[col]) {
@@ -455,11 +460,12 @@
       return false;
     }
 
-    const ok = search();
+    const stoppedEarly = search();
     return {
-      solution: ok ? solution.slice() : null,
+      solution: foundAny ? solution.slice() : null,
       nodes: nodes,
-      timedOut: timedOut
+      timedOut: timedOut,
+      capped: Boolean(stoppedEarly && onSolution)
     };
   }
 
@@ -543,20 +549,14 @@
     return idMask === ALL_IDS && covered.size === 47;
   }
 
-  function recordSolution(found, pieces) {
-    if (!placementOk(pieces)) return null;
-    const date = asDate(exposedInfos(pieces));
-    if (!date || !validateSelection(date.month, date.day, date.weekday).ok) return null;
-    const key = dateKey(date.month, date.day, date.weekday);
-    if (!found[key]) {
-      found[key] = {
-        month: date.month,
-        day: date.day,
-        weekday: date.weekday,
-        pieces: pieces
-      };
-    }
-    return key;
+  const SOLUTION_LIMIT = 20;
+
+  function tilingKey(pieces) {
+    return pieces.map(function (piece) {
+      return piece.id + ':' + piece.cells.map(function (cell) {
+        return cell[0] + ',' + cell[1];
+      }).join(';');
+    }).sort().join('|');
   }
 
   function solve(month, day, weekday, options) {
@@ -564,40 +564,64 @@
     if (!check.ok) {
       return { ok: false, message: check.message, solutions: {} };
     }
+    const limit = options && options.limit ? options.limit : SOLUTION_LIMIT;
     const holes = targetCells(month, day, weekday);
     const requestedKey = dateKey(month, day, weekday);
     const started = Date.now();
     const model = rowsFor(holes);
-    const result = dlx(model.rows, model.nCols, options && options.deadline);
-    const found = {};
+    const list = [];
+    const seen = new Set();
+    let capped = false;
+    const result = dlx(model.rows, model.nCols, options && options.deadline, function (rowIndexes) {
+      const pieces = rowIndexes.map(function (ri) {
+        const placement = model.payloads[ri];
+        return {
+          id: placement.id,
+          color: placement.color,
+          cells: placement.cells.map(function (cell) { return [cell[0], cell[1]]; })
+        };
+      });
+      if (!placementOk(pieces)) return false;
+      const date = asDate(exposedInfos(pieces));
+      if (!date || dateKey(date.month, date.day, date.weekday) !== requestedKey) return false;
+      const sig = tilingKey(pieces);
+      if (seen.has(sig)) return false;
+      seen.add(sig);
+      list.push({ pieces: pieces });
+      if (list.length >= limit) {
+        capped = true;
+        return true;
+      }
+      return false;
+    });
     const stats = {
       nodes: result.nodes,
       ms: Date.now() - started,
       rows: model.rows.length,
+      count: list.length,
+      capped: capped,
       timedOut: Boolean(result.timedOut)
     };
-    if (!result.solution) {
+    if (!list.length) {
       return {
         ok: false,
         message: result.timedOut ? '搜索超时。' : '没有找到拼法。',
-        solutions: found,
+        solutions: {},
         stats: stats
       };
     }
-    const pieces = result.solution.map(function (ri) {
-      const placement = model.payloads[ri];
-      return {
-        id: placement.id,
-        color: placement.color,
-        cells: placement.cells.map(function (cell) { return [cell[0], cell[1]]; })
-      };
-    });
-    const key = recordSolution(found, pieces);
-    stats.invalid = !key;
-    const ok = key === requestedKey;
+    const found = {};
+    found[requestedKey] = {
+      month: month,
+      day: day,
+      weekday: weekday,
+      pieces: list[0].pieces,
+      list: list,
+      capped: capped
+    };
     return {
-      ok: ok,
-      message: ok ? '找到一个拼法。' : '没有找到拼法。',
+      ok: true,
+      message: capped ? '找到一个拼法。这一天的拼法很多，先记下 ' + limit + ' 种。' : '找到一个拼法。',
       solutions: found,
       stats: stats
     };
@@ -657,6 +681,7 @@
     monthOptions: monthOptions,
     dayOptions: dayOptions,
     weekdayOptions: weekdayOptions,
+    SOLUTION_LIMIT: SOLUTION_LIMIT,
     solve: solve
   };
 });

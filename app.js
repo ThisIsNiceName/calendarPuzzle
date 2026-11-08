@@ -21,10 +21,11 @@
   const weekEl = document.getElementById('weekday');
   const solveBtn = document.getElementById('solve');
   const replayBtn = document.getElementById('replay');
+  const othersBtn = document.getElementById('others');
   const todayBtn = document.getElementById('today');
   const tomorrowBtn = document.getElementById('tomorrow');
   const boardEl = document.getElementById('board');
-  if (!form || !monthEl || !dayEl || !weekEl || !solveBtn || !replayBtn || !todayBtn || !tomorrowBtn || !boardEl) {
+  if (!form || !monthEl || !dayEl || !weekEl || !solveBtn || !replayBtn || !othersBtn || !todayBtn || !tomorrowBtn || !boardEl) {
     setStatus('页面结构不完整。', 'is-bad');
     return;
   }
@@ -32,6 +33,7 @@
   const puzzle = window.CalendarPuzzle;
   const repo = window.CalendarStore.createRepository(window.CalendarStore.createLocalStorageBackend());
   const cellMap = new Map();
+  const shown = {};
   let current = null;
   let busy = false;
 
@@ -102,7 +104,7 @@
         if (!el) return;
         el.classList.add('filled');
         el.style.background = piece.color;
-        el.style.animationDelay = (reduce ? 0 : order * 140) + 'ms';
+        el.style.animationDelay = (reduce ? 0 : order * 500) + 'ms';
         el.dataset.piece = String(piece.id);
         el.dataset.order = String(order);
         el.textContent = '';
@@ -148,9 +150,43 @@
     onSolve();
   }
 
+  function storedList(entry) {
+    if (!entry) return [];
+    if (Array.isArray(entry.list) && entry.list.length) {
+      return entry.list.filter(isPlayable);
+    }
+    if (isPlayable(entry)) return [{ pieces: entry.pieces }];
+    return [];
+  }
+
+  function tilingSig(pieces) {
+    return pieces.map(function (piece) {
+      return piece.id + ':' + piece.cells.map(function (cell) {
+        return cell[0] + ',' + cell[1];
+      }).join(';');
+    }).sort().join('|');
+  }
+
+  function combineLists(previous, fresh) {
+    const cap = puzzle.SOLUTION_LIMIT || 20;
+    const out = [];
+    const seen = new Set();
+    function add(item) {
+      if (!isPlayable(item) || out.length >= cap) return;
+      const sig = tilingSig(item.pieces);
+      if (seen.has(sig)) return;
+      seen.add(sig);
+      out.push({ pieces: item.pieces });
+    }
+    previous.forEach(add);
+    fresh.forEach(add);
+    return out;
+  }
+
   function setBusy(value) {
     busy = value;
     solveBtn.disabled = value;
+    othersBtn.disabled = value;
     todayBtn.disabled = value;
     tomorrowBtn.disabled = value;
   }
@@ -168,11 +204,13 @@
     }
     const key = puzzle.dateKey(pick.month, pick.day, pick.weekday);
     const cached = repo.get(key);
-    if (isPlayable(cached)) {
-      current = cached;
+    const saved = storedList(cached);
+    if (cached && Array.isArray(cached.list) && saved.length) {
+      shown[key] = 0;
+      current = saved[0];
       showReplay();
       setStatus('这一天已经拼过，直接播放。', 'is-good');
-      play(cached);
+      play(current);
       return;
     }
     setBusy(true);
@@ -183,21 +221,35 @@
     window.setTimeout(function () {
       try {
         const result = puzzle.solve(pick.month, pick.day, pick.weekday);
-        if (result.solutions) repo.merge(result.solutions);
-        const solution = result.solutions && result.solutions[key];
-        if (!isPlayable(solution)) {
+        const fresh = result.solutions && result.solutions[key];
+        const list = fresh ? combineLists(saved, fresh.list || []) : [];
+        if (!list.length) {
           current = null;
           hideReplay();
           clearBoard();
           setStatus(result.message || '没有找到拼法。', 'is-bad');
           return;
         }
-        current = solution;
+        const entry = {
+          month: pick.month,
+          day: pick.day,
+          weekday: pick.weekday,
+          pieces: list[0].pieces,
+          list: list,
+          capped: Boolean(fresh && fresh.capped)
+        };
+        const stored = {};
+        stored[key] = entry;
+        repo.merge(stored);
+        shown[key] = 0;
+        current = list[0];
         showReplay();
         const ms = result.stats && result.stats.ms;
         const time = ms >= 100 ? '，用时 ' + (ms / 1000).toFixed(1) + ' 秒' : '';
-        setStatus('找到一个拼法' + time + '。', 'is-good');
-        play(solution);
+        let text = '找到一个拼法' + time + '。';
+        if (entry.capped) text += '这一天的拼法很多，先记下 ' + list.length + ' 种。';
+        setStatus(text, 'is-good');
+        play(current);
       } catch (err) {
         current = null;
         hideReplay();
@@ -225,6 +277,32 @@
   });
   replayBtn.addEventListener('click', function () {
     if (busy || !isPlayable(current)) return;
+    play(current);
+  });
+  othersBtn.addEventListener('click', function () {
+    if (busy) return;
+    const pick = selected();
+    const check = puzzle.validateSelection(pick.month, pick.day, pick.weekday);
+    if (!check.ok) {
+      setStatus(check.message, 'is-bad');
+      return;
+    }
+    const key = puzzle.dateKey(pick.month, pick.day, pick.weekday);
+    const list = storedList(repo.get(key));
+    if (!list.length) {
+      setStatus('请先拼出这一天。');
+      return;
+    }
+    if (list.length < 2) {
+      setStatus('没有更多。');
+      return;
+    }
+    const prev = Object.prototype.hasOwnProperty.call(shown, key) ? shown[key] : -1;
+    const next = (prev + 1) % list.length;
+    shown[key] = next;
+    current = list[next];
+    showReplay();
+    setStatus('另一种拼法。');
     play(current);
   });
   todayBtn.addEventListener('click', function () {

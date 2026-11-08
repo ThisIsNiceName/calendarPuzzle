@@ -4,7 +4,9 @@
 //   solutions: {
 //     "1-1-0": {
 //       month: 1, day: 1, weekday: 0,
-//       pieces: [{ id, color, cells: [[row, col], ...] }]  // 数组顺序就是落子顺序
+//       pieces: [{ id, color, cells: [[row, col], ...] }], // 第一种，兼容旧数据
+//       list: [{ pieces: [{ id, color, cells: [[row, col], ...] }] }], // 这一天的拼法，最多 20
+//       capped: false // 搜到上限停下时为 true
 //     }
 //   }
 // }
