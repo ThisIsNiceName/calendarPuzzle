@@ -223,15 +223,6 @@ button:focus-visible {
   animation: show-date 0.35s ease both;
 }
 
-.note {
-  max-width: 36em;
-  margin: 22px auto 0;
-  color: #7d654e;
-  font-size: 14px;
-  line-height: 1.6;
-  text-align: center;
-}
-
 noscript {
   display: block;
   margin: 16px;
