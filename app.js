@@ -21,8 +21,10 @@
   const weekEl = document.getElementById('weekday');
   const solveBtn = document.getElementById('solve');
   const replayBtn = document.getElementById('replay');
+  const todayBtn = document.getElementById('today');
+  const tomorrowBtn = document.getElementById('tomorrow');
   const boardEl = document.getElementById('board');
-  if (!form || !monthEl || !dayEl || !weekEl || !solveBtn || !replayBtn || !boardEl) {
+  if (!form || !monthEl || !dayEl || !weekEl || !solveBtn || !replayBtn || !todayBtn || !tomorrowBtn || !boardEl) {
     setStatus('页面结构不完整。', 'is-bad');
     return;
   }
@@ -80,25 +82,11 @@
     cellMap.forEach(function (el) {
       el.classList.remove('filled', 'exposed');
       el.style.background = '';
-      el.style.borderRadius = '';
       el.style.animationDelay = '';
       el.removeAttribute('data-piece');
       el.removeAttribute('data-order');
       el.textContent = el.classList.contains('void') ? '' : (el.dataset.label || '');
     });
-  }
-
-  function cornerRadius(members, r, c) {
-    function has(rr, cc) {
-      return members.has(rr + ',' + cc);
-    }
-    const round = '8px';
-    const join = '3px';
-    const tl = !has(r - 1, c) && !has(r, c - 1) ? round : join;
-    const tr = !has(r - 1, c) && !has(r, c + 1) ? round : join;
-    const br = !has(r + 1, c) && !has(r, c + 1) ? round : join;
-    const bl = !has(r + 1, c) && !has(r, c - 1) ? round : join;
-    return tl + ' ' + tr + ' ' + br + ' ' + bl;
   }
 
   function play(solution) {
@@ -107,9 +95,6 @@
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const covered = new Set();
     solution.pieces.forEach(function (piece, order) {
-      const members = new Set(piece.cells.map(function (cell) {
-        return cell[0] + ',' + cell[1];
-      }));
       piece.cells.forEach(function (cell) {
         const key = cell[0] + ',' + cell[1];
         covered.add(key);
@@ -117,7 +102,6 @@
         if (!el) return;
         el.classList.add('filled');
         el.style.background = piece.color;
-        el.style.borderRadius = cornerRadius(members, cell[0], cell[1]);
         el.style.animationDelay = (reduce ? 0 : order * 140) + 'ms';
         el.dataset.piece = String(piece.id);
         el.dataset.order = String(order);
@@ -145,6 +129,32 @@
     };
   }
 
+  function localDate(offsetDays) {
+    const now = new Date();
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+    return {
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+      weekday: date.getDay()
+    };
+  }
+
+  function applyLocalDate(offsetDays) {
+    if (busy) return;
+    const pick = localDate(offsetDays);
+    setOptions(monthEl, puzzle.monthOptions(), pick.month);
+    setOptions(dayEl, puzzle.dayOptions(pick.month), pick.day);
+    weekEl.value = String(pick.weekday);
+    onSolve();
+  }
+
+  function setBusy(value) {
+    busy = value;
+    solveBtn.disabled = value;
+    todayBtn.disabled = value;
+    tomorrowBtn.disabled = value;
+  }
+
   function onSolve() {
     if (busy) return;
     const pick = selected();
@@ -165,8 +175,7 @@
       play(cached);
       return;
     }
-    busy = true;
-    solveBtn.disabled = true;
+    setBusy(true);
     current = null;
     hideReplay();
     clearBoard();
@@ -195,8 +204,7 @@
         clearBoard();
         setStatus('搜索出错了。', 'is-bad');
       } finally {
-        busy = false;
-        solveBtn.disabled = false;
+        setBusy(false);
       }
     }, 40);
   }
@@ -218,5 +226,11 @@
   replayBtn.addEventListener('click', function () {
     if (busy || !isPlayable(current)) return;
     play(current);
+  });
+  todayBtn.addEventListener('click', function () {
+    applyLocalDate(0);
+  });
+  tomorrowBtn.addEventListener('click', function () {
+    applyLocalDate(1);
   });
 })();

@@ -1,13 +1,14 @@
 :root {
-  --ink: #1d2428;
-  --muted: #5e584e;
-  --paper: #f3eee6;
-  --tile: #243239;
-  --tile-text: #f7f2e8;
-  --accent: #d08a22;
-  --good: #1d6b45;
-  --bad: #9d3a2c;
-  --gap: 6px;
+  --ink: #3e2c1e;
+  --muted: #6f5844;
+  --paper: #f6ecdf;
+  --wood: #f7e6c8;
+  --line: #c9a36a;
+  --panel: #e4c89a;
+  --stain: #8b5a32;
+  --stain-hover: #74492a;
+  --good: #3f6248;
+  --bad: #8d4538;
   --cell: 58px;
   color-scheme: light;
 }
@@ -19,83 +20,114 @@ body {
   min-height: 100vh;
   color: var(--ink);
   font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  background:
-    radial-gradient(900px 420px at 50% -8%, #fffaf3 0%, transparent 55%),
-    var(--paper);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(180deg, rgba(255, 250, 242, 0.72), rgba(243, 228, 204, 0) 320px),
+    repeating-linear-gradient(
+      90deg,
+      rgba(140, 98, 52, 0.045) 0 1px,
+      transparent 1px 12px
+    );
 }
 
 main {
-  width: min(680px, calc(100% - 28px));
+  width: min(760px, calc(100% - 32px));
   margin: 0 auto;
-  padding: 44px 0 64px;
+  padding: 52px 0 72px;
 }
 
+.mast { margin-bottom: 28px; }
+
 h1 {
-  margin: 0 0 8px;
+  margin: 0;
+  color: var(--ink);
   font-family: "Palatino Linotype", "Songti SC", "SimSun", serif;
-  font-size: 40px;
+  font-size: 46px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.14em;
+  line-height: 1.15;
+}
+
+h1::after {
+  content: "";
+  display: block;
+  width: 52px;
+  height: 3px;
+  margin-top: 16px;
+  border-radius: 2px;
+  background: var(--line);
 }
 
 .lede {
-  margin: 0 0 22px;
-  max-width: 38em;
+  margin: 16px 0 0;
+  max-width: 36em;
   color: var(--muted);
-  line-height: 1.6;
+  font-size: 16px;
+  line-height: 1.7;
 }
 
-form {
+.controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 14px;
+  gap: 16px 18px;
   align-items: flex-end;
 }
+
+.day-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.day-jumps button { min-width: 88px; }
 
 label {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+  letter-spacing: 0.06em;
 }
 
 select,
 button {
   font: inherit;
-  height: 40px;
+  height: 42px;
   border-radius: 10px;
 }
 
 select {
-  min-width: 104px;
+  min-width: 112px;
   padding: 0 12px;
-  border: 1px solid #ddd4c6;
-  background: #fff;
+  border: 1px solid var(--line);
+  background: #fbf3e6;
   color: var(--ink);
 }
 
 button {
-  padding: 0 16px;
+  padding: 0 18px;
   border: 0;
   cursor: pointer;
-  transition: background 0.15s ease;
+  letter-spacing: 0.04em;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 button.primary {
-  background: var(--ink);
-  color: #fff;
+  background: var(--stain);
+  color: #fff8ee;
 }
 
-button.primary:hover { background: #313c42; }
+button.primary:hover { background: var(--stain-hover); }
 
 button.ghost {
   background: transparent;
   color: var(--ink);
-  border: 1px solid #cfc6b8;
+  border: 1px solid var(--line);
 }
 
-button.ghost:hover { background: rgba(29, 36, 40, 0.05); }
+button.ghost:hover { background: rgba(201, 163, 106, 0.16); }
 
 button:disabled {
   opacity: 0.45;
@@ -104,25 +136,40 @@ button:disabled {
 
 select:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--stain);
   outline-offset: 2px;
 }
 
 #status {
-  min-height: 1.5em;
-  margin: 16px 0;
-  line-height: 1.5;
+  min-height: 1.6em;
+  margin: 22px 0 16px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.6;
 }
 
 #status.is-good { color: var(--good); }
 #status.is-bad { color: var(--bad); }
 
+.panel {
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 22px;
+  background: linear-gradient(165deg, #edd6b0 0%, #e4c696 58%, #dcc08a 100%);
+  border: 1px solid #c6a06a;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 236, 0.8),
+    0 18px 40px rgba(90, 58, 28, 0.14);
+}
+
 #board {
   display: grid;
   grid-template-columns: repeat(7, var(--cell));
-  gap: var(--gap);
+  gap: 0;
   width: max-content;
-  margin: 4px auto 0;
+  margin: 0 auto;
 }
 
 .cell {
@@ -130,19 +177,37 @@ button:focus-visible {
   place-items: center;
   width: var(--cell);
   height: var(--cell);
-  border-radius: 8px;
-  background: var(--tile);
-  color: var(--tile-text);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--wood);
+  color: var(--ink);
   font-size: 15px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
 
+.cell:nth-child(7n),
+.cell:nth-child(6),
+.cell:nth-child(13) {
+  border-right: 1px solid var(--line);
+}
+
+.cell:nth-child(n + 54),
+.cell:nth-child(43),
+.cell:nth-child(44),
+.cell:nth-child(45),
+.cell:nth-child(46) {
+  border-bottom: 1px solid var(--line);
+}
+
 .cell.compact { font-size: 12px; letter-spacing: -0.03em; }
 
 .cell.void {
   background: transparent;
+  border: 0;
 }
 
 .cell.filled {
@@ -151,16 +216,18 @@ button:focus-visible {
 }
 
 .cell.exposed {
-  background: #fffdf8;
+  background: #fff9f0;
   color: var(--ink);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px #a67c45;
   animation: show-date 0.35s ease both;
 }
 
 .note {
-  margin: 18px 0 0;
-  color: #7a7368;
-  font-size: 13px;
+  max-width: 36em;
+  margin: 22px auto 0;
+  color: #7d654e;
+  font-size: 14px;
+  line-height: 1.6;
   text-align: center;
 }
 
@@ -180,15 +247,16 @@ noscript {
   to { transform: scale(1); }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   :root {
-    --gap: 4px;
-    --cell: clamp(36px, calc((100vw - 44px) / 7.55), 48px);
+    --cell: clamp(34px, calc((100vw - 76px) / 7), 48px);
   }
 
-  main { padding-top: 28px; }
-  h1 { font-size: 32px; }
-  .cell { font-size: 13px; border-radius: 6px; }
+  main { padding: 32px 0 48px; }
+  h1 { font-size: 34px; letter-spacing: 0.1em; }
+  .lede { font-size: 15px; }
+  .panel { padding: 14px; border-radius: 14px; }
+  .cell { font-size: 13px; }
   .cell.compact { font-size: 11px; }
 }
 
