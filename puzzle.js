@@ -23,7 +23,7 @@
     // ⬛⬜
     // ⬛⬜
     // ⬛⬛
-    { id: 1, color: '#4174ad', code: '00 10 20 30 31' },
+    { id: 1, color: '#2a77b7', code: '00 10 20 30 31' },
     // ⬛⬛
     // ⬛⬛
     // ⬛⬜
@@ -34,28 +34,28 @@
     // ⬜⬛
     { id: 3, color: '#b4549f', code: '00 10 20 21 31' },
     // ⬛⬛⬛⬛
-    { id: 4, color: '#6040b9', code: '00 01 02 03' },
+    { id: 4, color: '#6347af', code: '00 01 02 03' },
     // ⬛⬛⬛
     // ⬛⬜⬛
-    { id: 5, color: '#6040b9', code: '00 01 02 10 12' },
+    { id: 5, color: '#6347af', code: '00 01 02 10 12' },
     // ⬛⬛⬛
     // ⬛⬜⬜
-    { id: 6, color: '#90be6d', code: '00 01 02 10' },
+    { id: 6, color: '#527c31', code: '00 01 02 10' },
     // ⬛⬛⬛
     // ⬜⬛⬜
     // ⬜⬛⬜
     { id: 7, color: '#2a77b7', code: '00 01 02 11 21' },
     // ⬛⬛⬜
     // ⬜⬛⬛
-    { id: 8, color: '#90be6d', code: '00 01 11 12' },
+    { id: 8, color: '#527c31', code: '00 01 11 12' },
     // ⬛⬛⬛
     // ⬛⬜⬜
     // ⬛⬜⬜
-    { id: 9, color: '#e9bd2c', code: '00 01 02 10 20' },
+    { id: 9, color: '#e2b522', code: '00 01 02 10 20' },
     // ⬛⬛⬜
     // ⬜⬛⬜
     // ⬜⬛⬛
-    { id: 10, color: '#e9bd2c', code: '00 01 11 21 22' }
+    { id: 10, color: '#e2b522', code: '00 01 11 21 22' }
   ];
 
   function parseCode(code) {
@@ -268,6 +268,19 @@
     });
   }
 
+  function turnShape(cells, flips, rots) {
+    let cur = cells.map(function (cell) { return [cell[0], cell[1]]; });
+    if (flips) {
+      cur = cur.map(function (cell) { return [cell[0], -cell[1]]; });
+    }
+    let steps = Number(rots) || 0;
+    steps = ((steps % 4) + 4) % 4;
+    for (let k = 0; k < steps; k++) {
+      cur = cur.map(function (cell) { return [cell[1], -cell[0]]; });
+    }
+    return normalize(cur);
+  }
+
   function orientationsOf(cells) {
     const seen = new Set();
     const list = [];
@@ -335,7 +348,11 @@
     return list;
   }
 
-  function rowsFor(holes) {
+  function cellsKey(cells) {
+    return cells.map(function (cell) { return cell[0] + ',' + cell[1]; }).join(';');
+  }
+
+  function rowsFor(holes, fixedKeyByIndex) {
     const blocked = new Set(holes.map(function (cell) { return cell[0] + ',' + cell[1]; }));
     const colOf = new Map();
     let nextCol = 0;
@@ -350,6 +367,10 @@
     const rows = [];
     const payloads = [];
     PLACEMENTS.forEach(function (placement) {
+      if (fixedKeyByIndex) {
+        const want = fixedKeyByIndex[placement.pieceIndex];
+        if (want !== undefined && want !== cellsKey(placement.cells)) return;
+      }
       const cols = [];
       for (let i = 0; i < placement.cells.length; i++) {
         const cell = placement.cells[i];
@@ -583,6 +604,47 @@
     }).sort().join('|');
   }
 
+  // 已经摆上棋盘的块。编号要是 1..10，每块只用一次，格子必须是生成过的一种放法。
+  function prepareFixed(fixed, holes) {
+    if (fixed == null) return { ok: true, keys: null };
+    if (!Array.isArray(fixed)) return { ok: false, message: '已放的拼块不对。' };
+    if (!fixed.length) return { ok: true, keys: null };
+    const holeSet = new Set(holes.map(function (cell) { return cell[0] + ',' + cell[1]; }));
+    const seenId = {};
+    const covered = new Set();
+    const keys = new Array(10);
+    for (let i = 0; i < fixed.length; i++) {
+      const piece = fixed[i];
+      if (!piece || !isInt(piece.id) || piece.id < 1 || piece.id > 10) {
+        return { ok: false, message: '拼块编号不对。' };
+      }
+      if (seenId[piece.id]) return { ok: false, message: '同一块不能放两次。' };
+      seenId[piece.id] = true;
+      if (!Array.isArray(piece.cells) || piece.cells.length !== sizeById[piece.id]) {
+        return { ok: false, message: '这块的格子不对。' };
+      }
+      const cells = [];
+      for (let k = 0; k < piece.cells.length; k++) {
+        const raw = piece.cells[k];
+        if (!raw || !isInt(raw[0]) || !isInt(raw[1]) || !cellInfo(raw[0], raw[1])) {
+          return { ok: false, message: '这块超出棋盘了。' };
+        }
+        const key = raw[0] + ',' + raw[1];
+        if (holeSet.has(key)) return { ok: false, message: '这块盖住了要露出的日期。' };
+        if (covered.has(key)) return { ok: false, message: '已放的拼块叠在一起了。' };
+        covered.add(key);
+        cells.push([raw[0], raw[1]]);
+      }
+      cells.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+      const key = cellsKey(cells);
+      if (!PLACEMENT_KEYS[piece.id] || !PLACEMENT_KEYS[piece.id].has(key)) {
+        return { ok: false, message: '这个朝向放不下。' };
+      }
+      keys[piece.id - 1] = key;
+    }
+    return { ok: true, keys: keys };
+  }
+
   function solve(month, day, weekday, options) {
     const check = validateSelection(month, day, weekday);
     if (!check.ok) {
@@ -590,9 +652,13 @@
     }
     const limit = options && options.limit ? options.limit : SOLUTION_LIMIT;
     const holes = targetCells(month, day, weekday);
+    const fixedPrep = prepareFixed(options && options.fixed, holes);
+    if (!fixedPrep.ok) {
+      return { ok: false, message: fixedPrep.message, solutions: {} };
+    }
     const requestedKey = dateKey(month, day, weekday);
     const started = Date.now();
-    const model = rowsFor(holes);
+    const model = rowsFor(holes, fixedPrep.keys);
     const list = [];
     const seen = new Set();
     let capped = false;
@@ -691,6 +757,66 @@
   if (!hasPlacement(4, '2,0;2,1;2,2;2,3')) throw new Error('直条四格没有放到第 2 行');
   if (!hasPlacement(1, '2,0;3,0;4,0;5,0;5,1')) throw new Error('长条五格样例放不下去');
 
+  const PLACEMENT_KEYS = {};
+  const ORIENTATION_LIST = {};
+  PIECES.forEach(function (piece) {
+    PLACEMENT_KEYS[piece.id] = new Set();
+    ORIENTATION_LIST[piece.id] = orientationsOf(piece.cells).map(function (shape) {
+      return shape.map(function (cell) { return [cell[0], cell[1]]; });
+    });
+  });
+  PLACEMENTS.forEach(function (placement) {
+    PLACEMENT_KEYS[placement.id].add(cellsKey(placement.cells));
+  });
+
+  function canonicalShape(id, cells) {
+    const list = ORIENTATION_LIST[id];
+    if (!list || !Array.isArray(cells)) return null;
+    const parsed = [];
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      if (!cell || !isInt(cell[0]) || !isInt(cell[1])) return null;
+      parsed.push([cell[0], cell[1]]);
+    }
+    const key = cellsKey(normalize(parsed));
+    for (let i = 0; i < list.length; i++) {
+      if (cellsKey(list[i]) === key) {
+        return list[i].map(function (cell) { return [cell[0], cell[1]]; });
+      }
+    }
+    return null;
+  }
+
+  function matchesPlacement(id, cells) {
+    if (!PLACEMENT_KEYS[id] || !Array.isArray(cells)) return null;
+    const parsed = [];
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      if (!cell || !isInt(cell[0]) || !isInt(cell[1])) return null;
+      parsed.push([cell[0], cell[1]]);
+    }
+    parsed.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    if (!PLACEMENT_KEYS[id].has(cellsKey(parsed))) return null;
+    return parsed;
+  }
+
+  const badFixed = solve(1, 1, 0, { fixed: [{ id: 0, cells: [[2, 0]] }] });
+  if (badFixed.ok || !badFixed.message) throw new Error('非法固定块应被拒绝');
+  const badShape = solve(1, 1, 0, { fixed: [{ id: 4, cells: [[4, 0], [4, 1], [5, 0], [5, 1]] }] });
+  if (badShape.ok || badShape.message !== '这个朝向放不下。') throw new Error('不对的朝向应被拒绝');
+  const turnedBar = canonicalShape(4, turnShape(PIECES[3].cells, 0, 1));
+  if (!turnedBar || cellsKey(turnedBar) !== '0,0;1,0;2,0;3,0') throw new Error('直条旋转后不在允许的朝向里');
+  if (!matchesPlacement(4, [[2, 0], [2, 1], [2, 2], [2, 3]])) throw new Error('直条样例应当能对上已有放法');
+  const onHole = solve(1, 1, 0, { fixed: [{ id: 4, cells: [[0, 0], [0, 1], [0, 2], [0, 3]] }] });
+  if (onHole.ok || !onHole.message) throw new Error('盖住日期的固定块应被拒绝');
+  const piled = solve(1, 1, 0, {
+    fixed: [
+      { id: 4, cells: [[4, 0], [4, 1], [4, 2], [4, 3]] },
+      { id: 6, cells: [[4, 0], [4, 1], [4, 2], [5, 0]] }
+    ]
+  });
+  if (piled.ok || !piled.message) throw new Error('重叠的固定块应被拒绝');
+
   return {
     PIECES: PIECES,
     PIECE_CELL_SUM: PIECE_CELL_SUM,
@@ -702,6 +828,10 @@
     dateKey: dateKey,
     describeDate: describeDate,
     validateSelection: validateSelection,
+    targetCells: targetCells,
+    turnShape: turnShape,
+    canonicalShape: canonicalShape,
+    matchesPlacement: matchesPlacement,
     monthOptions: monthOptions,
     dayOptions: dayOptions,
     weekdayOptions: weekdayOptions,
