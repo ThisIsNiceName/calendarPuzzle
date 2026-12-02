@@ -1,0 +1,23 @@
+app.md
+  c62ab44731b3a7ef 43,45,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.0",
+  "base_commit_sha": "176a81e93c3ca3d5821db8cc6161cfe66da9636b",
+  "prompts": {
+    "c62ab44731b3a7ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "rollout-2026-12-01T15-42-04-01a2308d-b9c8-7e41-88a8-29d302f12c91",
+        "model": "unknown"
+      },
+      "human_author": "jiangyiming <jiangyiming@maker-ray.com>",
+      "messages": [],
+      "total_additions": 3,
+      "total_deletions": 3,
+      "accepted_lines": 3,
+      "overriden_lines": 0
+    }
+  }
+}
