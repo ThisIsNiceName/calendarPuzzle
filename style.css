@@ -15,6 +15,8 @@
 
 [hidden] { display: none !important; }
 
+html:has(#board.is-manual) { overflow-x: clip; }
+
 body {
   min-height: 100vh;
   margin: 0;
@@ -324,8 +326,13 @@ select:hover:not(:disabled) {
   padding: 0.5rem 0;
 }
 
+.game:has(#board.is-manual) :is(.date-card, .tray-wrap) {
+  position: relative;
+  z-index: 1;
+}
+
 #board.is-manual {
-  /* Reserve two square widths around the board for allowed overhangs. */
+  /* Reserve free placement space around the puzzle grid. */
   --grid-width: min(26.25rem, calc((100cqw - 1rem) * 7 / 11));
   width: var(--grid-width);
   margin-block: calc(var(--grid-width) * 2 / 7);
@@ -381,8 +388,6 @@ select:hover:not(:disabled) {
   animation: drop 480ms cubic-bezier(.2, .7, .2, 1) both;
 }
 
-.cell.filled.quick { animation-duration: 160ms; }
-
 .cell.exposed {
   color: #513716;
   background: #ffefba;
@@ -410,6 +415,8 @@ select:hover:not(:disabled) {
   touch-action: none;
   cursor: grab;
 }
+
+.hand-bit.is-dropping { animation: drop 280ms cubic-bezier(.2, .7, .2, 1) both; }
 
 .drag-ghost-bit { position: relative; }
 
@@ -559,6 +566,11 @@ noscript {
   .board-stage { border-radius: 1.25rem; }
   .board-bed { border-radius: 0.75rem; }
   .board-header { flex-wrap: wrap; }
+  .board-stage:has(#board.is-manual) .board-header {
+    display: grid;
+    min-height: 4.5rem;
+    align-content: start;
+  }
   .cell { font-size: 0.875rem; }
 }
 
@@ -566,6 +578,7 @@ noscript {
   select,
   button { transition: none; }
 
+  .hand-bit.is-dropping,
   .cell.filled,
   .cell.exposed { animation: none; }
 }
