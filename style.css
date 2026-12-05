@@ -326,6 +326,14 @@ select:hover:not(:disabled) {
   padding: 0.5rem 0;
 }
 
+.board-stage:has(#board.is-manual),
+.tray-wrap,
+.drag-ghost {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .game:has(#board.is-manual) :is(.date-card, .tray-wrap) {
   position: relative;
   z-index: 1;
@@ -555,6 +563,9 @@ noscript {
   }
 
   .date-card { padding: 1rem; }
+
+  .board-bed:has(#board.is-manual) { padding-block: 0.6rem; }
+  #board.is-manual { margin-block: calc(var(--grid-width) * 3.2 / 7); }
 }
 
 @media (max-width: 28rem) {

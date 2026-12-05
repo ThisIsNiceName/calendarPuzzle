@@ -30,9 +30,10 @@
   const dayJumps = document.getElementById('day-jumps');
   const boardEl = document.getElementById('board');
   const boardBed = boardEl && boardEl.closest('.board-bed');
+  const boardStage = boardBed && boardBed.closest('.board-stage');
   const trayEl = document.getElementById('tray');
   const trayWrap = document.getElementById('tray-wrap');
-  if (!form || !monthEl || !dayEl || !weekEl || !solveBtn || !modePuzzleBtn || !continueBtn || !replayBtn || !backBtn || !othersBtn || !todayBtn || !tomorrowBtn || !dayJumps || !boardBed || !trayEl || !trayWrap) {
+  if (!form || !monthEl || !dayEl || !weekEl || !solveBtn || !modePuzzleBtn || !continueBtn || !replayBtn || !backBtn || !othersBtn || !todayBtn || !tomorrowBtn || !dayJumps || !boardStage || !trayEl || !trayWrap) {
     setStatus('页面结构不完整。', 'is-bad');
     return;
   }
@@ -43,6 +44,7 @@
   const boardRows = Math.max(...boardCells.map(function (cell) { return cell.r; })) + 1;
   const boardCols = Math.max(...boardCells.map(function (cell) { return cell.c; })) + 1;
   const edgeTolerance = 1e-7;
+  const touchHoldMs = 500;
   const cellMap = new Map();
   const shown = {};
   const colorById = {};
@@ -254,10 +256,7 @@
   }
 
   function resetBoard() {
-    if (gesture) {
-      gesture = null;
-      cleanupDrag();
-    }
+    endGesture();
     clearPlacements();
     current = null;
     hideReplay();
@@ -269,7 +268,7 @@
     applyMode(true);
     resetBoard();
     paintPuzzle();
-    setStatus('把拼块拖到棋盘上，再点「继续」。');
+    setStatus('可自行摆放，也可直接点「继续」。');
   }
 
   function leavePuzzleMode() {
@@ -288,8 +287,7 @@
     renderTray();
   }
 
-  function placeByHand(position, message) {
-    const piece = placementAt(position);
+  function placeByHand(piece, message) {
     placements.delete(piece.id);
     placements.set(piece.id, piece);
     reportPlacement(paintPuzzle(), piece.kind === 'parked' ? '已暂放。' : message);
@@ -310,10 +308,7 @@
 
   function onSelectionChange() {
     if (!puzzleMode) return;
-    if (gesture) {
-      gesture = null;
-      cleanupDrag();
-    }
+    endGesture();
     reportPlacement(paintPuzzle(), '已更新要留出的日期格。');
   }
 
@@ -322,9 +317,9 @@
     const conflicts = new Set();
     for (const piece of pieces) {
       if (piece.kind !== 'grid') continue;
-      cellsAt(piece).forEach(function (cell) {
-        const key = cell.join(',');
-        if (occupied.has(key) || (holes && holes.has(key))) conflicts.add(key);
+      cellsAt(piece).forEach(function ([r, c]) {
+        const key = r + ',' + c;
+        if (!puzzle.cellInfo(r, c) || occupied.has(key) || (holes && holes.has(key))) conflicts.add(key);
         occupied.add(key);
       });
     }
@@ -383,21 +378,11 @@
     ];
   }
 
-  function positionFitsGrid(position) {
-    return cellsAt(position).every(function ([row, col]) {
-      // Count only positive-area intersections, so touching an edge fits.
-      for (let r = Math.floor(row + edgeTolerance); r < Math.ceil(row + 1 - edgeTolerance); r++) {
-        for (let c = Math.floor(col + edgeTolerance); c < Math.ceil(col + 1 - edgeTolerance); c++) {
-          if (!puzzle.cellInfo(r, c)) return false;
-        }
-      }
-      return true;
-    });
-  }
-
   function placementAt(position) {
-    if (!positionFitsGrid(position)) return { ...position, kind: 'parked', manual: false };
-    return { ...position, row: Math.round(position.row), col: Math.round(position.col), kind: 'grid', manual: true };
+    const snapped = { ...position, row: Math.round(position.row), col: Math.round(position.col) };
+    const gridHits = cellsAt(snapped).filter(function ([r, c]) { return puzzle.cellInfo(r, c); }).length;
+    if (gridHits >= 2) return { ...snapped, kind: 'grid', manual: true };
+    return { ...position, kind: 'parked', manual: false };
   }
 
   function rotateCells(cells, pr, pc) {
@@ -414,10 +399,10 @@
     });
   }
 
-  function turnPiece(id, from, pivot, shift) {
-    const flips = shift ? 1 : 0;
-    const rots = shift ? 0 : 1;
+  function turnPiece(id, from, pivot, flip) {
     if (from === 'tray') {
+      const flips = flip ? 1 : 0;
+      const rots = flip ? 0 : 1;
       const next = puzzle.canonicalShape(id, puzzle.turnShape(trayOrient[id], flips, rots));
       if (!next) {
         setStatus('拼块形状异常。', 'is-bad');
@@ -425,24 +410,25 @@
       }
       trayOrient[id] = next;
       renderTray();
-      reportPlacement(gridConflicts(placements.values(), holeKeySet()), shift ? '翻好了。' : '转好了。');
-      return;
+      reportPlacement(gridConflicts(placements.values(), holeKeySet()), flip ? '翻好了。' : '转好了。');
+      return next;
     }
     const piece = placements.get(id);
     if (!piece) return;
-    const turned = shift ? flipCells(piece.shape, pivot[0], pivot[1]) : rotateCells(piece.shape, pivot[0], pivot[1]);
+    const turned = flip ? flipCells(piece.shape, pivot[0], pivot[1]) : rotateCells(piece.shape, pivot[0], pivot[1]);
     const shape = puzzle.canonicalShape(id, turned);
     if (!shape) {
       setStatus('拼块形状异常。', 'is-bad');
       return;
     }
     const [row, col] = shapeOrigin(turned);
-    const position = { id: id, shape: shape, row: piece.row + row, col: piece.col + col };
-    if (areaOnBoard(position, boardMetrics().bounds) + edgeTolerance < shape.length) {
-      setStatus(shift ? '翻转会越出底板边框。' : '旋转会越出底板边框。', 'is-bad');
+    const next = placementAt({ id: id, shape: shape, row: piece.row + row, col: piece.col + col });
+    if (areaOnBoard(next, boardMetrics().bounds) + edgeTolerance < shape.length) {
+      setStatus(flip ? '翻转会越出底板边框。' : '旋转会越出底板边框。', 'is-bad');
       return;
     }
-    placeByHand(position, shift ? '翻好了。' : '转好了。');
+    placeByHand(next, flip ? '翻好了。' : '转好了。');
+    return shape;
   }
 
   function localDate(offsetDays) {
@@ -630,10 +616,6 @@
 
   function onContinue() {
     if (busy || gesture || !puzzleMode) return;
-    if (!placements.size) {
-      setStatus('请先拖一块到棋盘上。');
-      return;
-    }
     const pick = selected();
     const check = puzzle.validateSelection(pick.month, pick.day, pick.weekday);
     if (!check.ok) {
@@ -756,9 +738,9 @@
     ghost.style.left = (metrics.left + position.col * metrics.stepX) + 'px';
     ghost.style.top = (metrics.top + position.row * metrics.stepY) + 'px';
 
-    const candidate = placementAt(position);
-    const cells = candidate.kind === 'grid' ? cellsAt(candidate) : [];
-    const conflicts = candidate.kind === 'grid' ? gridConflicts([
+    const candidate = dropCandidate(position, metrics.bounds, event);
+    const cells = candidate && candidate.kind === 'grid' ? cellsAt(candidate) : [];
+    const conflicts = cells.length ? gridConflicts([
       ...Array.from(placements.values()).filter(function (piece) { return piece.id !== active.id; }),
       candidate
     ], holeKeySet()) : new Set();
@@ -788,30 +770,68 @@
     clearLift();
   }
 
+  function endGesture() {
+    const active = gesture;
+    if (!active) return;
+    gesture = null;
+    window.clearTimeout(active.holdTimer);
+    cleanupDrag();
+    return active;
+  }
+
+  function dropCandidate(position, bounds, event) {
+    if (pointIn(trayWrap, event.clientX, event.clientY) ||
+      areaOnBoard(position, bounds) <= edgeTolerance) return null;
+    return placementAt(position);
+  }
+
   function finishDrop(active, event) {
-    if (pointIn(trayWrap, event.clientX, event.clientY)) {
-      returnToTray(active.id);
-      return;
-    }
     const metrics = boardMetrics();
     const position = dragPosition(active, event, metrics);
-    if (areaOnBoard(position, metrics.bounds) + edgeTolerance < active.shape.length / 2) {
+    const candidate = dropCandidate(position, metrics.bounds, event);
+    if (!candidate) {
       returnToTray(active.id);
       return;
     }
-    placeByHand(position, active.from === 'board' ? '挪好了。' : '放下了。');
+    placeByHand(candidate, active.from === 'board' ? '挪好了。' : '放下了。');
+  }
+
+  function suppressPuzzleHold(event) {
+    if (puzzleMode) event.preventDefault();
   }
 
   function startGesture(event, data, captureEl) {
     handLayer.querySelectorAll('.is-dropping').forEach(function (bit) { bit.classList.remove('is-dropping'); });
-    gesture = data;
+    const active = {
+      ...data,
+      pointerId: event.pointerId,
+      isTouch: event.pointerType === 'touch',
+      startTime: event.timeStamp,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      holdTriggered: false
+    };
+    gesture = active;
+    if (active.isTouch) {
+      active.holdTimer = window.setTimeout(function () {
+        if (gesture !== active || active.moved) return;
+        active.holdTriggered = true;
+        const shape = turnPiece(active.id, active.from, active.grab, true);
+        if (shape) {
+          // Follow the same grabbed square after mirroring.
+          active.grab = [active.grab[0], shapeBounds(shape).cols - 1 - active.grab[1]];
+          active.shape = shape;
+        }
+      }, touchHoldMs);
+    }
     if (captureEl.setPointerCapture) {
       try { captureEl.setPointerCapture(event.pointerId); } catch (err) { /* 指针已经松开时忽略 */ }
     }
   }
 
   function onTrayPointerDown(event) {
-    if (busy || gesture || (event.button != null && event.button !== 0) || event.isPrimary === false) return;
+    if (!puzzleMode || busy || gesture || (event.button != null && event.button !== 0) || event.isPrimary === false) return;
     const pieceEl = event.target.closest('.piece');
     if (!pieceEl || !trayEl.contains(pieceEl)) return;
     event.preventDefault();
@@ -831,17 +851,12 @@
       grab = topLeftCell(shape);
     }
     startGesture(event, {
-      pointerId: event.pointerId,
       id: id,
       from: 'tray',
       shape: shape,
       grab: grab,
-      pieceEl: pieceEl,
-      startX: event.clientX,
-      startY: event.clientY,
       fx: fx,
-      fy: fy,
-      moved: false
+      fy: fy
     }, trayEl);
   }
 
@@ -855,24 +870,20 @@
     event.preventDefault();
     const rect = cell.getBoundingClientRect();
     startGesture(event, {
-      pointerId: event.pointerId,
       id: id,
       from: 'board',
       shape: piece.shape,
       grab: [Number(cell.dataset.sr), Number(cell.dataset.sc)],
-      pieceEl: null,
-      startX: event.clientX,
-      startY: event.clientY,
       fx: rect.width ? (event.clientX - rect.left) / rect.width : 0.5,
-      fy: rect.height ? (event.clientY - rect.top) / rect.height : 0.5,
-      moved: false
+      fy: rect.height ? (event.clientY - rect.top) / rect.height : 0.5
     }, boardEl);
   }
 
   function movedEnough(active, event) {
     const dx = event.clientX - active.startX;
     const dy = event.clientY - active.startY;
-    return dx * dx + dy * dy >= 36;
+    const threshold = active.isTouch ? 8 : 6;
+    return dx * dx + dy * dy >= threshold * threshold;
   }
 
   function onPointerMove(event) {
@@ -880,8 +891,12 @@
     if (!gesture.moved && !movedEnough(gesture, event)) return;
     if (!gesture.moved) {
       gesture.moved = true;
+      window.clearTimeout(gesture.holdTimer);
       if (gesture.from === 'board') renderPlacements(holeKeySet(), gesture.id);
-      else if (gesture.pieceEl) gesture.pieceEl.classList.add('is-lifting');
+      else {
+        const pieceEl = trayEl.querySelector('.piece[data-id="' + gesture.id + '"]');
+        if (pieceEl) pieceEl.classList.add('is-lifting');
+      }
       buildGhost(gesture);
       document.body.classList.add('is-dragging');
     }
@@ -891,21 +906,19 @@
 
   function onPointerUp(event) {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
-    const active = gesture;
-    gesture = null;
-    cleanupDrag();
-    if (!active.moved && !movedEnough(active, event)) {
-      turnPiece(active.id, active.from, active.grab, event.shiftKey);
+    const active = endGesture();
+    if (active.moved || movedEnough(active, event)) {
+      finishDrop(active, event);
       return;
     }
-    finishDrop(active, event);
+    if (active.holdTriggered) return;
+    const held = active.isTouch && event.timeStamp - active.startTime >= touchHoldMs;
+    turnPiece(active.id, active.from, active.grab, event.shiftKey || held);
   }
 
   function onPointerCancel(event) {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
-    const active = gesture;
-    gesture = null;
-    cleanupDrag();
+    const active = endGesture();
     if (active.moved && active.from === 'board') renderPlacements(holeKeySet());
   }
 
@@ -970,7 +983,12 @@
   });
   trayEl.addEventListener('pointerdown', onTrayPointerDown);
   boardEl.addEventListener('pointerdown', onBoardPointerDown);
+  [boardStage, trayWrap].forEach(function (surface) {
+    surface.addEventListener('contextmenu', suppressPuzzleHold);
+    surface.addEventListener('selectstart', suppressPuzzleHold);
+  });
   document.addEventListener('pointermove', onPointerMove);
   document.addEventListener('pointerup', onPointerUp);
   document.addEventListener('pointercancel', onPointerCancel);
+  document.addEventListener('lostpointercapture', onPointerCancel);
 })();
